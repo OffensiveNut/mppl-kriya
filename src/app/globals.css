@@ -1,0 +1,156 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme inline {
+  --font-sans: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plus-jakarta), ui-sans-serif, system-ui, sans-serif;
+
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-secondary: var(--ink-secondary);
+  --color-ink-muted: var(--ink-muted);
+  --color-accent-bg: var(--accent-bg);
+  --color-accent-bg-hover: var(--accent-bg-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-success-bg: var(--success-bg);
+  --color-success-fg: var(--success-fg);
+  --color-success-border: var(--success-border);
+  --color-warning-bg: var(--warning-bg);
+  --color-warning-fg: var(--warning-fg);
+  --color-warning-border: var(--warning-border);
+  --color-danger-bg: var(--danger-bg);
+  --color-danger-fg: var(--danger-fg);
+  --color-danger-border: var(--danger-border);
+}
+
+:root {
+  color-scheme: light;
+  --canvas: #F8FAFC;
+  --surface: #FFFFFF;
+  --subtle: #F1F5F9;
+  --border: #E2E8F0;
+  --border-strong: #CBD5E1;
+  --ink: #0F172A;
+  --ink-secondary: #475569;
+  --ink-muted: #64748B;
+  --accent-bg: #0F766E;
+  --accent-bg-hover: #115E59;
+  --accent-fg: #0F766E;
+  --accent-soft: #F0FDFA;
+  --accent-border: #99F6E4;
+  --success-bg: #F0FDF4;
+  --success-fg: #15803D;
+  --success-border: #BBF7D0;
+  --warning-bg: #FFFBEB;
+  --warning-fg: #B45309;
+  --warning-border: #FDE68A;
+  --danger-bg: #FEF2F2;
+  --danger-fg: #B91C1C;
+  --danger-border: #FECACA;
+  --shadow-ledger: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-elevated: 0 6px 20px rgba(15, 23, 42, 0.08), 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.dark {
+  color-scheme: dark;
+  --canvas: #0B1120;
+  --surface: #111827;
+  --subtle: #1E293B;
+  --border: #243044;
+  --border-strong: #334155;
+  --ink: #F8FAFC;
+  --ink-secondary: #CBD5E1;
+  --ink-muted: #94A3B8;
+  --accent-bg: #0F766E;
+  --accent-bg-hover: #0D9488;
+  --accent-fg: #2DD4BF;
+  --accent-soft: rgba(20, 184, 166, 0.14);
+  --accent-border: rgba(45, 212, 191, 0.30);
+  --success-bg: rgba(34, 197, 94, 0.14);
+  --success-fg: #4ADE80;
+  --success-border: rgba(74, 222, 128, 0.30);
+  --warning-bg: rgba(245, 158, 11, 0.14);
+  --warning-fg: #FBBF24;
+  --warning-border: rgba(251, 191, 36, 0.30);
+  --danger-bg: rgba(239, 68, 68, 0.14);
+  --danger-fg: #F87171;
+  --danger-border: rgba(248, 113, 113, 0.30);
+  --shadow-ledger: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-elevated: 0 10px 28px rgba(0, 0, 0, 0.45);
+}
+
+@layer base {
+  html {
+    background-color: var(--canvas);
+    color: var(--ink);
+    scroll-behavior: smooth;
+    -webkit-tap-highlight-color: rgba(15, 118, 110, 0.18);
+  }
+
+  @media (pointer: fine) {
+    html {
+      overscroll-behavior: none;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+
+  body {
+    background-color: var(--canvas);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    touch-action: manipulation;
+    text-wrap: pretty;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    text-wrap: balance;
+    scroll-margin-top: 5rem;
+  }
+}
+
+.font-display {
+  font-family: var(--font-sans);
+}
+
+.font-mono-tabular {
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.shadow-ledger {
+  box-shadow: var(--shadow-ledger);
+}
+
+.shadow-elevated {
+  box-shadow: var(--shadow-elevated);
+}

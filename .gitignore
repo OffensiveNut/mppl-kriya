@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+
+# Next.js build & caches
+.next/
+out/
+build/
+dist/
+
+# TypeScript & generated Next types
+next-env.d.ts
+*.tsbuildinfo
+
+# Local SQLite database
+data/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Environment files
+.env
+.env.local
+.env.*.local
+
+# Logs & misc
+*.log
+coverage/
+.vercel/
+.DS_Store

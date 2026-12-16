@@ -1,0 +1,27 @@
+{
+  "name": "KriyaEkspor Indonesia",
+  "short_name": "KriyaEkspor",
+  "description": "Portal ekspor dan pencatatan luring bagi bengkel kriya kayu, rotan, dan furnitur di Jepara, Yogyakarta, dan Bali.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#FAF8F4",
+  "theme_color": "#9E4726",
+  "lang": "id",
+  "categories": ["business", "productivity"],
+  "icons": [
+    {
+      "src": "/icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
