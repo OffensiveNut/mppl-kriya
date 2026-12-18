@@ -1,0 +1,16 @@
+ISO-10303-21;
+HEADER;
+FILE_DESCRIPTION(('KriyaEkspor Indonesia Production CAD Specification - Kursi Lengan Jati Ukir v2'),'2;1');
+FILE_NAME('10-cad-produksi-kursi-jati-v2.step','2027-02-18T09:30:00',('Mbak Ayu Lestari (Desainer Produk)'),('KriyaEkspor Indonesia'),'KriyaEkspor CAD Vault','AP214','Protected under NDA-KRIYA-v1.0');
+FILE_SCHEMA(('AUTOMOTIVE_DESIGN { 1 0 10303 214 1 1 1 1 }'));
+ENDSEC;
+DATA;
+#10=PRODUCT('DSN-JPR-001-V2','Kursi Lengan Jati Ukir Jepara v2','Material: Kayu Jati Grade A | Dim: 58 x 60 x 86 cm | Max MC: 12%',(#20));
+#20=PRODUCT_CONTEXT('',#30,'mechanical');
+#30=APPLICATION_CONTEXT('configuration controlled 3d designs of mechanical parts and assemblies');
+#40=CARTESIAN_POINT('Origin',(0.0,0.0,0.0));
+#50=DIRECTION('AxisZ',(0.0,0.0,1.0));
+#60=DIRECTION('RefX',(1.0,0.0,0.0));
+#70=AXIS2_PLACEMENT_3D('Placement',#40,#50,#60);
+ENDSEC;
+END-ISO-10303-21;

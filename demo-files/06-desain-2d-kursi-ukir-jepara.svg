@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 360" width="640" height="360" role="img" aria-label="Gambar kerja 2D Kursi Lengan Jati Ukir Jepara">
+  <defs>
+    <pattern id="grid-demo-chair" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#CBD5E1" stroke-opacity="0.45" stroke-width="0.7"/>
+    </pattern>
+  </defs>
+  <rect width="640" height="360" fill="#F8FAFC"/>
+  <rect width="640" height="360" fill="url(#grid-demo-chair)"/>
+  <rect x="16" y="16" width="608" height="328" rx="10" fill="none" stroke="#94A3B8" stroke-width="1.4"/>
+  <text x="32" y="42" fill="#0F172A" font-family="sans-serif" font-size="14" font-weight="700">DSN-JPR-001 · Kursi Lengan Jati Ukir Jepara (Revisi v2)</text>
+  <text x="608" y="42" text-anchor="end" fill="#0F766E" font-family="sans-serif" font-size="12" font-weight="600">Spec v2 · MC &lt;= 12%</text>
+  <!-- Front elevation with armrests -->
+  <g stroke="#0F766E" stroke-width="2.4" fill="none">
+    <rect x="108" y="76" width="144" height="84" rx="10" fill="#0F766E" fill-opacity="0.07"/>
+    <line x1="138" y1="88" x2="138" y2="148" stroke-width="1.8"/>
+    <line x1="180" y1="88" x2="180" y2="148" stroke-width="2.4"/>
+    <line x1="222" y1="88" x2="222" y2="148" stroke-width="1.8"/>
+    <rect x="86" y="138" width="22" height="44" rx="5" fill="#0F766E" fill-opacity="0.16"/>
+    <rect x="252" y="138" width="22" height="44" rx="5" fill="#0F766E" fill-opacity="0.16"/>
+    <rect x="96" y="176" width="168" height="20" rx="5" fill="#0F766E" fill-opacity="0.18"/>
+    <line x1="112" y1="196" x2="104" y2="286" stroke-width="4"/>
+    <line x1="248" y1="196" x2="256" y2="286" stroke-width="4"/>
+    <line x1="108" y1="244" x2="252" y2="244" stroke-width="2" stroke-dasharray="6 4"/>
+  </g>
+  <!-- Side elevation -->
+  <g stroke="#334155" stroke-width="2.4" fill="none">
+    <path d="M 392 78 L 412 180 L 528 180" stroke-width="4"/>
+    <rect x="410" y="138" width="108" height="14" rx="4" fill="#0F766E" fill-opacity="0.14" stroke="#0F766E"/>
+    <line x1="510" y1="152" x2="510" y2="178" stroke="#0F766E" stroke-width="3"/>
+    <rect x="408" y="176" width="122" height="18" rx="4" fill="#334155" fill-opacity="0.12"/>
+    <line x1="414" y1="194" x2="402" y2="286" stroke-width="4"/>
+    <line x1="522" y1="194" x2="528" y2="286" stroke-width="4"/>
+    <line x1="408" y1="244" x2="525" y2="244" stroke-width="2"/>
+  </g>
+  <text x="180" y="310" text-anchor="middle" fill="#64748B" font-family="sans-serif" font-size="11" font-weight="600">TAMPAK DEPAN (58 cm)</text>
+  <text x="466" y="310" text-anchor="middle" fill="#64748B" font-family="sans-serif" font-size="11" font-weight="600">TAMPAK SAMPING (60 x 86 cm)</text>
+  <text x="32" y="334" fill="#475569" font-family="sans-serif" font-size="11">Kayu Jati Grade A + Anyaman Rotan  |  Dimensi 58 x 60 x 86 cm</text>
+  <text x="608" y="334" text-anchor="end" fill="#64748B" font-family="sans-serif" font-size="10.5">KriyaEkspor Indonesia  |  Terlindungi NDA</text>
+</svg>

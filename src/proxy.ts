@@ -4,8 +4,8 @@ const SESSION_COOKIE_NAME = "kriya_session";
 
 function getSecret(): string {
   return (
-    process.env.KRIYAEKSPOR_SESSION_SECRET ||
-    "kriyaekspor-indonesia-2027-session-secret"
+    process.env.KRIYAEKSPOR_SESSION_SECRET?.trim() ||
+    "kriyaekspor-dev-only-session-secret-2027"
   );
 }
 
@@ -35,6 +35,7 @@ export async function isValidSignedSessionCookie(
   if (parts.length !== 2) return false;
   const [sessionId, sigHex] = parts;
   if (!sessionId || !sigHex || sigHex.length !== 64) return false;
+  if (!/^[0-9a-fA-F]{64}$/.test(sigHex)) return false;
 
   const encoder = new TextEncoder();
   const key = await globalThis.crypto.subtle.importKey(

@@ -1,0 +1,86 @@
+%%{init: {'theme': 'base', 'themeVariables': {'fontFamily': 'Inter, system-ui, sans-serif', 'edgeLabelBackground': '#FFFFFF', 'primaryTextColor': '#0F172A', 'lineColor': '#475569'}}}%%
+flowchart TD
+    %% 1. HULU: BAHAN BAKU & DESAIN
+    subgraph HULU["1. Persiapan Bahan & Desain"]
+        direction TB
+        P1["Pemasok: Catat asal kayu/rotan & foto nota"]
+        P2["Verifikator (LVLK): Periksa nota & sahkan legalitas"]
+        P3["Sistem: Terbitkan kode QR legalitas bahan"]
+        D1["Desainer: Unggah desain 2D & 3D ke katalog bengkel"]
+
+        P1 --> P2 --> P3
+    end
+
+    %% 2. PEMESANAN
+    subgraph ORDER["2. Pemesanan & Persetujuan"]
+        direction TB
+        E1["Pembeli / Eksportir: Setujui NDA & lihat pratinjau 3D/2D"]
+        E2["Pembeli / Eksportir: Ajukan permintaan pesanan (RFQ)"]
+        R1["Perajin: Cek jadwal oven kayu (14-21 hari) & konfirmasi pesanan"]
+        S1["Sistem: Buka file desain CAD & mulai produksi"]
+
+        E1 --> E2 --> R1 --> S1
+    end
+
+    %% 3. PRODUKSI & CEK MUTU
+    subgraph PROD["3. Produksi & Cek Mutu"]
+        direction TB
+        R2["Perajin: Produksi barang (tetap jalan offline di HP)"]
+        R3["Perajin: Lakukan cek mutu (kadar air, ukuran, finishing)"]
+        QC{"Lulus cek mutu?"}
+        R4["Perajin: Perbaiki barang (rework)"]
+        READY["Status: Barang siap kirim"]
+
+        R2 --> R3 --> QC
+        QC -- "Belum lulus" --> R4 --> R3
+        QC -- "Lulus" --> READY
+    end
+
+    %% 4. PENGIRIMAN
+    subgraph SHIP["4. Pengiriman Ekspor"]
+        direction TB
+        K1["Koperasi: Gabungkan pesanan ke kontainer + lampirkan QR bahan"]
+        E3(["Pembeli / Eksportir: Barang dikirim & pesanan selesai"])
+
+        K1 --> E3
+    end
+
+    %% 5. MODAL & EVALUASI
+    subgraph EVAL["5. Modal Pribadi & Evaluasi"]
+        direction TB
+        R5["Perajin: Catat modal & untung pribadi (rahasia bengkel)"]
+        R6["Perajin: Kirim persen untung secara anonim (sukarela)"]
+        K2["Koperasi: Pantau kinerja & ekspor laporan untuk Dinas"]
+
+        R5 --> R6 --> K2
+    end
+
+    %% ALUR UTAMA
+    D1 --> E1
+    S1 --> R2
+    READY --> K1
+    P3 -. "Lampirkan QR legalitas" .-> K1
+    E3 -. "Pasca-pesanan" .-> R5
+
+    %% WARNA LEMBUT PER PERAN
+    classDef pemasok fill:#FEF3C7,stroke:#D97706,color:#0F172A,stroke-width:1.5px;
+    classDef verifikator fill:#EDE9FE,stroke:#7C3AED,color:#0F172A,stroke-width:1.5px;
+    classDef desainer fill:#E0F2FE,stroke:#0284C7,color:#0F172A,stroke-width:1.5px;
+    classDef pembeli fill:#DCFCE7,stroke:#16A34A,color:#0F172A,stroke-width:1.5px;
+    classDef perajin fill:#CCFBF1,stroke:#0F766E,color:#0F172A,stroke-width:1.5px;
+    classDef koperasi fill:#FCE7F3,stroke:#DB2777,color:#0F172A,stroke-width:1.5px;
+    classDef sistem fill:#F1F5F9,stroke:#475569,color:#0F172A,stroke-width:1.5px;
+
+    class P1 pemasok;
+    class P2 verifikator;
+    class D1 desainer;
+    class E1,E2,E3 pembeli;
+    class R1,R2,R3,R4,R5,R6 perajin;
+    class K1,K2 koperasi;
+    class P3,S1,QC,READY sistem;
+
+    style HULU fill:#FAFAFA,stroke:#CBD5E1,color:#0F172A;
+    style ORDER fill:#F8FAFC,stroke:#CBD5E1,color:#0F172A;
+    style PROD fill:#FFFBEB,stroke:#FDE68A,color:#0F172A;
+    style SHIP fill:#F0FDF4,stroke:#BBF7D0,color:#0F172A;
+    style EVAL fill:#F8FAFC,stroke:#CBD5E1,color:#0F172A;

@@ -5,6 +5,10 @@ const nextConfig: NextConfig = {
   images: {
     unoptimized: true,
   },
+  experimental: {
+    inlineCss: true,
+    optimizePackageImports: ["lucide-react", "recharts"],
+  },
   devIndicators: {
     position: "bottom-right",
   },

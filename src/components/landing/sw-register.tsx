@@ -8,31 +8,40 @@ export function SwRegister() {
       return;
     }
 
-    const host = window.location.hostname;
-    const isDevOrLocal =
-      process.env.NODE_ENV !== "production" ||
-      host === "localhost" ||
-      host === "127.0.0.1" ||
-      host === "[::1]";
-
-    if (isDevOrLocal) {
+    // In `next dev`, unregister SW so HMR chunks never go stale.
+    // In production (`next start` & deployed builds), register /sw.js v3 for real offline PWA support!
+    if (process.env.NODE_ENV === "development") {
       navigator.serviceWorker
         .getRegistrations()
         .then((regs) => Promise.all(regs.map((r) => r.unregister())))
-        .catch(() => {});
-
+        .catch(() => undefined);
       if ("caches" in window) {
         caches
           .keys()
           .then((keys) => Promise.all(keys.map((k) => caches.delete(k))))
-          .catch(() => {});
+          .catch(() => undefined);
       }
       return;
     }
 
-    navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {
-      // Failure stays silent so browser still renders normally.
-    });
+    let cancelled = false;
+    const register = () => {
+      if (cancelled) return;
+      navigator.serviceWorker
+        .register("/sw.js", { scope: "/" })
+        .catch(() => undefined);
+    };
+
+    if (document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
+    }
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", register);
+    };
   }, []);
 
   return null;

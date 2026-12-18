@@ -10,6 +10,18 @@ export function OfflineStatusPill({ compact = false }: { compact?: boolean }) {
   const { queue, triggerSync } = useDashboard();
   const isOnline = queue.effectiveOnline;
 
+  const statusText = queue.isSyncing
+    ? "Menyinkronkan…"
+    : isOnline
+      ? queue.pendingCount > 0
+        ? compact
+          ? `Terhubung (${queue.pendingCount})`
+          : `Terhubung · ${queue.pendingCount} menunggu`
+        : "Terhubung"
+      : queue.pendingCount > 0
+        ? `Offline · ${queue.pendingCount} menunggu`
+        : "Offline";
+
   return (
     <div className="flex items-center gap-2">
       <Link
@@ -27,15 +39,7 @@ export function OfflineStatusPill({ compact = false }: { compact?: boolean }) {
         ) : (
           <WifiOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
         )}
-        <span>
-          {isOnline
-            ? queue.pendingCount > 0 && !compact
-              ? `Terhubung · ${queue.pendingCount} menunggu`
-              : "Terhubung"
-            : queue.pendingCount > 0
-              ? `Offline · ${queue.pendingCount} menunggu`
-              : "Offline"}
-        </span>
+        <span>{statusText}</span>
       </Link>
 
       {queue.pendingCount > 0 && isOnline ? (
@@ -50,9 +54,7 @@ export function OfflineStatusPill({ compact = false }: { compact?: boolean }) {
             className={cn("h-3.5 w-3.5", queue.isSyncing && "animate-spin")}
             aria-hidden="true"
           />
-          <span className="hidden sm:inline">
-            {queue.isSyncing ? "Mengirim…" : "Kirim"}
-          </span>
+          <span>{queue.isSyncing ? "Mengirim…" : "Kirim"}</span>
         </button>
       ) : null}
     </div>

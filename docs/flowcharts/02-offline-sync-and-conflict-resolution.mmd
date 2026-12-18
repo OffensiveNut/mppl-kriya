@@ -1,0 +1,28 @@
+flowchart TD
+    ACT["Perajin / Pemasok Submits Form (Capacity, Batch, Order, QC, or HPP)"] --> NET{"Device Online AND Simulated Offline OFF?"}
+
+    NET -- "Yes" --> DIRECT["Send Direct HTTP Request to /api/*"]
+    DIRECT --> CACHE_W["Update User-Scoped Local Read Cache"]
+
+    NET -- "No (Offline)" --> COMP{"Has Photo Attachment?"}
+    COMP -- "Yes" --> CANVAS["Compress Image via Canvas <= 300 KB Base64"]
+    COMP -- "No" --> ENQ["Save Mutation to User-Scoped IndexedDB Queue (client_uuid + client_updated_at)"]
+    CANVAS --> ENQ
+    ENQ --> UI_OPT["Show Optimistic Pending Badge in UI (Survives Reload / 72h Offline)"]
+
+    UI_OPT --> RECON["Connection Restored / Click Kirim Data Sekarang"]
+    RECON --> SYNC_API["POST /api/sync (Batch Flush)"]
+
+    SYNC_API --> SEC_CHK{"Pass RBAC, Ownership & Non-Future Timestamp?"}
+    SEC_CHK -- "No" --> SYNC_REJ["403 / 400 Rejected & Logged"]
+    SEC_CHK -- "Yes" --> DEDUP{"client_uuid Already Applied for This User?"}
+    DEDUP -- "Yes" --> IDEMP["Skip Duplicate (Idempotent OK)"]
+    DEDUP -- "No" --> LWW{"client_updated_at >= Server lww_ts?"}
+
+    LWW -- "Yes" --> APPLY["Apply Mutation Atomically + Update Server Version"]
+    LWW -- "No (Stale Update)" --> CONFLICT["Mark Status: conflict + Attach server_snapshot Diff"]
+
+    CONFLICT --> KOP_REV["Koperasi Opens /dashboard/sinkronisasi (Side-by-Side Diff: HP vs Server)"]
+    KOP_REV --> KOP_DEC{"Koperasi Decision (PATCH /api/sync)"}
+    KOP_DEC -- "Pakai Catatan HP" --> RES_CLI["Apply Field Record -> Status: resolved_client"]
+    KOP_DEC -- "Pertahankan Data Server" --> RES_SRV["Keep Server Record -> Status: resolved_server"]

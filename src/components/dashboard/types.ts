@@ -1,9 +1,10 @@
 export type ActorRole =
   | "perajin"
   | "pemasok"
-  | "koperasi"
+  | "desainer"
   | "eksportir"
-  | "pembeli"
+  | "koperasi"
+  | "verifikator"
   | string;
 
 export interface SessionUser {
@@ -22,9 +23,10 @@ export interface SessionUser {
 export const ROLE_LABELS: Record<string, string> = {
   perajin: "Perajin Bengkel",
   pemasok: "Pemasok Bahan",
+  desainer: "Desainer Produk",
+  eksportir: "Pembeli / Eksportir",
   koperasi: "Pengurus Koperasi",
-  eksportir: "Eksportir",
-  pembeli: "Pembeli Terverifikasi",
+  verifikator: "Lembaga Verifikasi (LVLK)",
 };
 
 export function getRoleLabel(role?: string | null): string {

@@ -6,8 +6,11 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "bun test",
-    "test:watch": "bun test --watch",
+    "test": "bun test tests",
+    "test:watch": "bun test tests --watch",
+    "test:e2e": "bunx playwright test",
+    "test:e2e:headed": "bunx playwright test --headed",
+    "test:lighthouse": "bun run scripts/lighthouse-regression.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -26,15 +29,18 @@
     "react-dom": "^19.1.0",
     "recharts": "^2.15.3",
     "tailwind-merge": "^3.3.0",
+    "three": "^0.187.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/postcss": "^4.1.7",
     "@types/bun": "latest",
     "@types/node": "^22.15.18",
     "@types/qrcode": "^1.5.5",
     "@types/react": "^19.1.4",
     "@types/react-dom": "^19.1.5",
+    "@types/three": "^0.187.0",
     "tailwindcss": "^4.1.7",
     "typescript": "^5.8.3"
   }

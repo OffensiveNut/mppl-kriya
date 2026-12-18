@@ -141,7 +141,7 @@ describe("Restricted Catalog, NDA + Watermark, PO 409 Lock & QC MOV-1", () => {
     expect(ndaData.cad_locked).toBe(true);
     expect(ndaData.analog_hole_notice).toContain("pemotretan layar fisik");
 
-    // Create PO -> CAD unlocked
+    // Create RFQ -> CAD MUST remain locked until workshop/koperasi confirms!
     const poRes = await ordersPost(
       new Request("http://localhost/api/orders", {
         method: "POST",
@@ -149,12 +149,51 @@ describe("Restricted Catalog, NDA + Watermark, PO 409 Lock & QC MOV-1", () => {
         body: JSON.stringify({
           catalog_item_id: newItem.id,
           qty: 12,
-          agreed_price_idr: 3000000,
+          agreed_price_idr: 36000000,
           target_delivery_date: "2027-04-15",
         }),
       })
     );
     expect(poRes.status).toBe(201);
+    const createdOrder = (await poRes.json()).order;
+    expect(createdOrder.status).toBe("RFQ");
+    expect(createdOrder.cad_unlocked).toBe(0);
+
+    const whileRfq = await catalogGet(
+      new Request(`http://localhost/api/catalog?id=${newItem.id}`, {
+        headers: { cookie: eksportir },
+      })
+    );
+    const whileRfqData = await whileRfq.json();
+    expect(whileRfqData.items[0].cad_locked).toBe(true);
+
+    // Buyer cannot self-confirm own RFQ to bypass CAD lock
+    const selfConfirm = await ordersPatch(
+      new Request("http://localhost/api/orders", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: eksportir },
+        body: JSON.stringify({
+          id: createdOrder.id,
+          expected_version: 1,
+          status: "Dikonfirmasi",
+        }),
+      })
+    );
+    expect(selfConfirm.status).toBe(403);
+
+    // Workshop confirms PO -> CAD unlocks with real /api/media/ download link
+    const confirmRes = await ordersPatch(
+      new Request("http://localhost/api/orders", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: perajin },
+        body: JSON.stringify({
+          id: createdOrder.id,
+          expected_version: 1,
+          status: "Dikonfirmasi",
+        }),
+      })
+    );
+    expect(confirmRes.status).toBe(200);
 
     const afterPo = await catalogGet(
       new Request(`http://localhost/api/catalog?id=${newItem.id}`, {
@@ -163,7 +202,7 @@ describe("Restricted Catalog, NDA + Watermark, PO 409 Lock & QC MOV-1", () => {
     );
     const afterPoData = await afterPo.json();
     expect(afterPoData.items[0].cad_locked).toBe(false);
-    expect(afterPoData.items[0].cad_file_ref).toContain("s3://cad-vault/");
+    expect(afterPoData.items[0].cad_download_url).toContain("/api/media/");
   });
 
   it("enforces optimistic concurrency 409 Conflict and updates MOV-1 on QC", async () => {
@@ -212,10 +251,24 @@ describe("Restricted Catalog, NDA + Watermark, PO 409 Lock & QC MOV-1", () => {
     const conflictBody = await stalePatch.json();
     expect(conflictBody.current_version).toBe(3);
 
-    // Record passing QC checklist and verify MOV-1 first-pass rate changes
+    // Record passing first-pass QC on a fresh confirmed order (ord_03) and verify MOV-1 rises truthfully
+    const koperasi = await loginAs("koperasi@kriyaekspor.id");
+    const confirmOrd03 = await ordersPatch(
+      new Request("http://localhost/api/orders", {
+        method: "PATCH",
+        headers: { "content-type": "application/json", cookie: koperasi },
+        body: JSON.stringify({
+          id: "ord_03",
+          expected_version: 1,
+          status: "Dikonfirmasi",
+        }),
+      })
+    );
+    expect(confirmOrd03.status).toBe(200);
+
     const movBeforeRes = await movGet(
       new Request("http://localhost/api/dashboard/mov", {
-        headers: { cookie: perajin },
+        headers: { cookie: koperasi },
       })
     );
     const movBefore = (await movBeforeRes.json()).movs[0].current_value;
@@ -223,20 +276,21 @@ describe("Restricted Catalog, NDA + Watermark, PO 409 Lock & QC MOV-1", () => {
     const qcRes = await qcPost(
       new Request("http://localhost/api/qc", {
         method: "POST",
-        headers: { "content-type": "application/json", cookie: perajin },
+        headers: { "content-type": "application/json", cookie: koperasi },
         body: JSON.stringify({
-          order_id: "ord_01",
+          order_id: "ord_03",
           moisture_content_pct: 10.8,
           dimension_pass: true,
           finishing_pass: true,
-          evidence_photo_ref: "qc-final-pass.jpg",
-          notes: "Semua item lolos inspeksi ulang.",
+          evidence_photo_ref: "qc-ord03-pass.jpg",
+          notes: "Lolos inspeksi pertama sesuai batas kadar air 11.5%.",
         }),
       })
     );
     expect(qcRes.status).toBe(201);
     const qcData = await qcRes.json();
     expect(qcData.qc.first_pass_result).toBe("PASS");
+    expect(qcData.qc.is_first_pass).toBe(1);
     expect(qcData.mov1.first_pass_rate_pct).toBeGreaterThan(movBefore);
   });
 });

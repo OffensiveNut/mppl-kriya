@@ -5,10 +5,12 @@ export type SyncEntityType =
   | "batch"
   | "order"
   | "qc"
+  | "hpp"
   | string;
 
 export interface OfflineMutationItem {
   clientId: string;
+  userId?: string | null;
   entityType: SyncEntityType;
   entityId?: string | null;
   action?: "create" | "update" | "patch";
@@ -22,6 +24,7 @@ export interface OfflineMutationItem {
 
 export interface EnqueueMutationInput {
   clientId?: string;
+  userId?: string | null;
   entityType: SyncEntityType;
   entityId?: string | null;
   action?: "create" | "update" | "patch";
@@ -51,6 +54,7 @@ export interface OfflineQueueSnapshot {
   pendingCount: number;
   conflicts: SyncConflictRecord[];
   navigatorOnline: boolean;
+  serverReachable: boolean;
   simulatedOffline: boolean;
   effectiveOnline: boolean;
   isSyncing: boolean;
@@ -61,6 +65,7 @@ export interface OfflineQueueSnapshot {
 export interface FlushQueueResult {
   appliedCount: number;
   conflictCount: number;
+  rejectedCount: number;
   pendingCount: number;
   applied: unknown[];
   conflicts: SyncConflictRecord[];
@@ -69,23 +74,27 @@ export interface FlushQueueResult {
 }
 
 const DB_NAME = "kriyaekspor_offline_db";
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_PENDING = "pending_mutations";
 const STORE_CONFLICTS = "sync_conflicts";
 const STORE_META = "sync_meta";
 
-const LS_PENDING_KEY = "kriyaekspor_offline_pending_v1";
-const LS_CONFLICTS_KEY = "kriyaekspor_offline_conflicts_v1";
+const LS_PENDING_KEY = "kriyaekspor_offline_pending_v2";
+const LS_CONFLICTS_KEY = "kriyaekspor_offline_conflicts_v2";
 const LS_SIM_OFFLINE_KEY = "kriyaekspor_sim_offline_v1";
 const LS_LAST_SYNC_KEY = "kriyaekspor_last_sync_v1";
 
 const QUEUE_EVENT = "kriyaekspor:offline-queue-change";
+const SYNC_COMPLETE_EVENT = "kriyaekspor:offline-sync-complete";
 
+let activeUserId: string | null = null;
 let memoryPending: OfflineMutationItem[] = [];
 let memoryConflicts: SyncConflictRecord[] = [];
 let memorySimOffline = false;
+let memoryServerReachable = true;
 let memoryLastSync: string | null = null;
 let activeSyncPromise: Promise<FlushQueueResult> | null = null;
+let probeInFlight: Promise<boolean> | null = null;
 let listenersInitialized = false;
 
 function generateClientId(): string {
@@ -148,12 +157,16 @@ function openDatabase(): Promise<IDBDatabase> {
       request.onerror = () =>
         reject(request.error ?? new Error("Gagal membuka IndexedDB."));
     } catch (error) {
-      reject(error instanceof Error ? error : new Error("Gagal inisialisasi IndexedDB."));
+      reject(
+        error instanceof Error ? error : new Error("Gagal inisialisasi IndexedDB.")
+      );
     }
   });
 }
 
-async function idbGetAll<T>(storeName: string): Promise<{ ok: boolean; items: T[] }> {
+async function idbGetAll<T>(
+  storeName: string
+): Promise<{ ok: boolean; items: T[] }> {
   if (!hasIndexedDb()) return { ok: false, items: [] };
   try {
     const db = await openDatabase();
@@ -161,11 +174,11 @@ async function idbGetAll<T>(storeName: string): Promise<{ ok: boolean; items: T[
       const tx = db.transaction(storeName, "readonly");
       const store = tx.objectStore(storeName);
       const req = store.getAll();
-      req.onsuccess = () => {
+      req.onsuccess = () =>
         resolve({ ok: true, items: (req.result as T[]) ?? [] });
-      };
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => db.close();
+      tx.onabort = () => db.close();
     });
   } catch {
     return { ok: false, items: [] };
@@ -186,6 +199,10 @@ async function idbPut<T>(storeName: string, value: T): Promise<boolean> {
       tx.onerror = () => {
         db.close();
         reject(tx.error);
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve(false);
       };
     });
   } catch {
@@ -208,26 +225,9 @@ async function idbDelete(storeName: string, key: string): Promise<boolean> {
         db.close();
         reject(tx.error);
       };
-    });
-  } catch {
-    return false;
-  }
-}
-
-async function idbClear(storeName: string): Promise<boolean> {
-  if (!hasIndexedDb()) return false;
-  try {
-    const db = await openDatabase();
-    return await new Promise((resolve, reject) => {
-      const tx = db.transaction(storeName, "readwrite");
-      tx.objectStore(storeName).clear();
-      tx.oncomplete = () => {
+      tx.onabort = () => {
         db.close();
-        resolve(true);
-      };
-      tx.onerror = () => {
-        db.close();
-        reject(tx.error);
+        resolve(false);
       };
     });
   } catch {
@@ -235,110 +235,253 @@ async function idbClear(storeName: string): Promise<boolean> {
   }
 }
 
-async function idbGetMeta<T>(key: string): Promise<{ ok: boolean; value: T | null }> {
-  if (!hasIndexedDb()) return { ok: false, value: null };
+async function idbGetMeta<T>(key: string): Promise<{ ok: boolean; value?: T }> {
+  if (!hasIndexedDb()) return { ok: false };
   try {
     const db = await openDatabase();
     return await new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_META, "readonly");
       const req = tx.objectStore(STORE_META).get(key);
       req.onsuccess = () => {
-        const row = req.result as { key: string; value: T } | undefined;
-        resolve({ ok: true, value: row ? row.value : null });
+        const record = req.result as { key: string; value: T } | undefined;
+        resolve({ ok: true, value: record?.value });
       };
       req.onerror = () => reject(req.error);
       tx.oncomplete = () => db.close();
     });
   } catch {
-    return { ok: false, value: null };
+    return { ok: false };
   }
 }
 
-function emitQueueChange(): void {
-  if (!hasBrowserWindow()) return;
-  window.dispatchEvent(new CustomEvent(QUEUE_EVENT));
+function getNavigatorOnline(): boolean {
+  if (!hasBrowserWindow()) return true;
+  if (typeof window.navigator?.onLine === "boolean") {
+    return window.navigator.onLine;
+  }
+  return true;
 }
 
-export async function listPendingMutations(): Promise<OfflineMutationItem[]> {
-  const res = await idbGetAll<OfflineMutationItem>(STORE_PENDING);
-  if (res.ok) {
-    memoryPending = res.items;
-    writeLocalStorageJson(LS_PENDING_KEY, res.items);
-    return [...res.items].sort((a, b) =>
-      a.clientUpdatedAt.localeCompare(b.clientUpdatedAt)
-    );
-  }
-  const lsItems = readLocalStorageJson<OfflineMutationItem[]>(
-    LS_PENDING_KEY,
-    memoryPending
-  );
-  memoryPending = lsItems;
-  return [...lsItems].sort((a, b) =>
-    a.clientUpdatedAt.localeCompare(b.clientUpdatedAt)
-  );
+function belongsToActiveUser(item: OfflineMutationItem): boolean {
+  if (!activeUserId) return !item.userId;
+  return !item.userId || item.userId === activeUserId;
 }
 
-export async function listCachedConflicts(): Promise<SyncConflictRecord[]> {
-  const res = await idbGetAll<SyncConflictRecord>(STORE_CONFLICTS);
-  if (res.ok) {
-    memoryConflicts = res.items;
-    writeLocalStorageJson(LS_CONFLICTS_KEY, res.items);
-    return [...res.items];
-  }
-  const lsItems = readLocalStorageJson<SyncConflictRecord[]>(
-    LS_CONFLICTS_KEY,
-    memoryConflicts
-  );
-  memoryConflicts = lsItems;
-  return [...lsItems];
+export function setActiveQueueUser(userId: string | null): void {
+  if (activeUserId === userId) return;
+  activeUserId = userId;
+  void notifyQueueListeners();
 }
 
 export async function getSimulatedOffline(): Promise<boolean> {
+  if (!hasBrowserWindow()) return memorySimOffline;
   const meta = await idbGetMeta<boolean>("simulatedOffline");
-  if (meta.ok && meta.value !== null) {
-    memorySimOffline = Boolean(meta.value);
-    return memorySimOffline;
+  if (meta.ok && typeof meta.value === "boolean") {
+    memorySimOffline = meta.value;
+    return meta.value;
   }
-  const lsVal = readLocalStorageJson<boolean>(LS_SIM_OFFLINE_KEY, memorySimOffline);
-  memorySimOffline = Boolean(lsVal);
+  const fromLs = readLocalStorageJson<boolean>(
+    LS_SIM_OFFLINE_KEY,
+    memorySimOffline
+  );
+  memorySimOffline = Boolean(fromLs);
   return memorySimOffline;
 }
 
-export async function setSimulatedOffline(offline: boolean): Promise<void> {
-  memorySimOffline = offline;
-  writeLocalStorageJson(LS_SIM_OFFLINE_KEY, offline);
-  await idbPut(STORE_META, { key: "simulatedOffline", value: offline });
-  emitQueueChange();
-  if (!offline && hasBrowserWindow() && window.navigator.onLine) {
-    void flushQueue();
-  }
-}
-
 export async function getLastSyncAt(): Promise<string | null> {
-  const meta = await idbGetMeta<string>("lastSyncAt");
-  if (meta.ok && meta.value) {
+  if (!hasBrowserWindow()) return memoryLastSync;
+  const meta = await idbGetMeta<string | null>("lastSyncAt");
+  if (meta.ok && meta.value !== undefined) {
     memoryLastSync = meta.value;
     return meta.value;
   }
-  const lsVal = readLocalStorageJson<string | null>(LS_LAST_SYNC_KEY, memoryLastSync);
-  memoryLastSync = lsVal;
-  return lsVal;
+  const fromLs = readLocalStorageJson<string | null>(
+    LS_LAST_SYNC_KEY,
+    memoryLastSync
+  );
+  memoryLastSync = fromLs ?? null;
+  return memoryLastSync;
 }
 
 async function setLastSyncAt(iso: string): Promise<void> {
   memoryLastSync = iso;
-  writeLocalStorageJson(LS_LAST_SYNC_KEY, iso);
   await idbPut(STORE_META, { key: "lastSyncAt", value: iso });
+  writeLocalStorageJson(LS_LAST_SYNC_KEY, iso);
 }
 
-export function isNavigatorOnline(): boolean {
+export async function listPendingMutations(): Promise<{
+  items: OfflineMutationItem[];
+  storageMode: "indexeddb" | "localstorage" | "memory";
+}> {
+  const fromIdb = await idbGetAll<OfflineMutationItem>(STORE_PENDING);
+  if (fromIdb.ok) {
+    const sorted = [...fromIdb.items]
+      .filter(belongsToActiveUser)
+      .sort((a, b) => a.clientUpdatedAt.localeCompare(b.clientUpdatedAt));
+    memoryPending = sorted;
+    return { items: sorted, storageMode: "indexeddb" };
+  }
+
+  if (hasBrowserWindow()) {
+    const fromLs = readLocalStorageJson<OfflineMutationItem[]>(
+      LS_PENDING_KEY,
+      memoryPending
+    )
+      .filter(belongsToActiveUser)
+      .sort((a, b) => a.clientUpdatedAt.localeCompare(b.clientUpdatedAt));
+    memoryPending = fromLs;
+    return { items: fromLs, storageMode: "localstorage" };
+  }
+
+  return {
+    items: [...memoryPending].filter(belongsToActiveUser),
+    storageMode: "memory",
+  };
+}
+
+export async function listCachedConflicts(): Promise<SyncConflictRecord[]> {
+  const fromIdb = await idbGetAll<SyncConflictRecord>(STORE_CONFLICTS);
+  if (fromIdb.ok) {
+    memoryConflicts = fromIdb.items;
+    return fromIdb.items;
+  }
+  if (hasBrowserWindow()) {
+    const fromLs = readLocalStorageJson<SyncConflictRecord[]>(
+      LS_CONFLICTS_KEY,
+      memoryConflicts
+    );
+    memoryConflicts = fromLs;
+    return fromLs;
+  }
+  return [...memoryConflicts];
+}
+
+export function reportNetworkOffline(): void {
+  if (!memoryServerReachable) return;
+  memoryServerReachable = false;
+  void notifyQueueListeners();
+}
+
+export function reportNetworkOnline(): void {
+  if (memoryServerReachable) return;
+  memoryServerReachable = true;
+  void notifyQueueListeners();
+}
+
+export async function probeServerReachability(): Promise<boolean> {
   if (!hasBrowserWindow()) return true;
-  return window.navigator.onLine;
+  const simulatedOffline = await getSimulatedOffline();
+  if (simulatedOffline) {
+    return false;
+  }
+  if (!getNavigatorOnline()) {
+    reportNetworkOffline();
+    return false;
+  }
+  if (probeInFlight) {
+    return probeInFlight;
+  }
+
+  const runProbe = async (): Promise<boolean> => {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2500);
+    try {
+      const res = await fetch("/api/health", {
+        method: "GET",
+        cache: "no-store",
+        credentials: "include",
+        signal: controller.signal,
+      });
+      if (!res.ok || res.headers.get("X-Kriya-Offline") === "1") {
+        reportNetworkOffline();
+        return false;
+      }
+      const json = (await res.json().catch(() => null)) as {
+        status?: string;
+        offline?: boolean;
+      } | null;
+      if (!json || json.offline === true || json.status !== "ok") {
+        reportNetworkOffline();
+        return false;
+      }
+
+      const wasOffline = !memoryServerReachable;
+      memoryServerReachable = true;
+      const { items } = await listPendingMutations();
+      if (wasOffline) {
+        await notifyQueueListeners();
+      }
+      if ((wasOffline || items.length > 0) && items.length > 0) {
+        void flushQueue();
+      }
+      return true;
+    } catch {
+      reportNetworkOffline();
+      return false;
+    } finally {
+      window.clearTimeout(timer);
+    }
+  };
+
+  probeInFlight = runProbe().finally(() => {
+    probeInFlight = null;
+  });
+  return probeInFlight;
 }
 
-export async function isEffectiveOnline(): Promise<boolean> {
-  const simOffline = await getSimulatedOffline();
-  return isNavigatorOnline() && !simOffline;
+export async function getQueueSnapshot(): Promise<OfflineQueueSnapshot> {
+  const [{ items: pending, storageMode }, conflicts, simulatedOffline, lastSyncAt] =
+    await Promise.all([
+      listPendingMutations(),
+      listCachedConflicts(),
+      getSimulatedOffline(),
+      getLastSyncAt(),
+    ]);
+
+  const navigatorOnline = getNavigatorOnline();
+  const serverReachable = navigatorOnline && memoryServerReachable;
+  const effectiveOnline = navigatorOnline && serverReachable && !simulatedOffline;
+
+  return {
+    pending,
+    pendingCount: pending.length,
+    conflicts,
+    navigatorOnline,
+    serverReachable,
+    simulatedOffline,
+    effectiveOnline,
+    isSyncing: activeSyncPromise !== null,
+    lastSyncAt,
+    storageMode,
+  };
+}
+
+async function notifyQueueListeners(): Promise<void> {
+  if (!hasBrowserWindow()) return;
+  const snapshot = await getQueueSnapshot();
+  window.dispatchEvent(
+    new CustomEvent<OfflineQueueSnapshot>(QUEUE_EVENT, { detail: snapshot })
+  );
+}
+
+function notifySyncComplete(result: FlushQueueResult): void {
+  if (!hasBrowserWindow()) return;
+  window.dispatchEvent(
+    new CustomEvent<FlushQueueResult>(SYNC_COMPLETE_EVENT, { detail: result })
+  );
+}
+
+export async function setSimulatedOffline(offline: boolean): Promise<boolean> {
+  memorySimOffline = Boolean(offline);
+  await idbPut(STORE_META, { key: "simulatedOffline", value: memorySimOffline });
+  writeLocalStorageJson(LS_SIM_OFFLINE_KEY, memorySimOffline);
+  await notifyQueueListeners();
+
+  if (!memorySimOffline && getNavigatorOnline()) {
+    memoryServerReachable = true;
+    void flushQueue();
+  }
+  return memorySimOffline;
 }
 
 export async function enqueueMutation(
@@ -346,6 +489,7 @@ export async function enqueueMutation(
 ): Promise<OfflineMutationItem> {
   const item: OfflineMutationItem = {
     clientId: input.clientId ?? generateClientId(),
+    userId: input.userId ?? activeUserId,
     entityType: input.entityType,
     entityId: input.entityId ?? null,
     action: input.action ?? "create",
@@ -357,119 +501,149 @@ export async function enqueueMutation(
     lastError: null,
   };
 
-  const current = await listPendingMutations();
-  const next = [...current.filter((m) => m.clientId !== item.clientId), item];
-  memoryPending = next;
-  writeLocalStorageJson(LS_PENDING_KEY, next);
-  await idbPut(STORE_PENDING, item);
-  emitQueueChange();
+  const savedIdb = await idbPut(STORE_PENDING, item);
+  if (!savedIdb) {
+    const existingAll = readLocalStorageJson<OfflineMutationItem[]>(
+      LS_PENDING_KEY,
+      []
+    ).filter((x) => x.clientId !== item.clientId);
+    const next = [...existingAll, item];
+    writeLocalStorageJson(LS_PENDING_KEY, next);
+  }
+  memoryPending = [...memoryPending.filter((x) => x.clientId !== item.clientId), item];
+
+  await notifyQueueListeners();
   return item;
 }
 
 export async function removePendingMutation(clientId: string): Promise<void> {
-  const current = await listPendingMutations();
-  const next = current.filter((item) => item.clientId !== clientId);
-  memoryPending = next;
-  writeLocalStorageJson(LS_PENDING_KEY, next);
   await idbDelete(STORE_PENDING, clientId);
-  emitQueueChange();
+  const existingAll = readLocalStorageJson<OfflineMutationItem[]>(
+    LS_PENDING_KEY,
+    []
+  ).filter((item) => item.clientId !== clientId);
+  writeLocalStorageJson(LS_PENDING_KEY, existingAll);
+  memoryPending = memoryPending.filter((item) => item.clientId !== clientId);
+  await notifyQueueListeners();
 }
 
 export async function clearPendingMutations(): Promise<void> {
+  const { items } = await listPendingMutations();
+  for (const item of items) {
+    await idbDelete(STORE_PENDING, item.clientId);
+  }
+  const remainingOtherUsers = readLocalStorageJson<OfflineMutationItem[]>(
+    LS_PENDING_KEY,
+    []
+  ).filter((item) => !belongsToActiveUser(item));
+  writeLocalStorageJson(LS_PENDING_KEY, remainingOtherUsers);
   memoryPending = [];
-  writeLocalStorageJson(LS_PENDING_KEY, []);
-  await idbClear(STORE_PENDING);
-  emitQueueChange();
+  await notifyQueueListeners();
+}
+
+export async function saveCachedConflict(
+  conflict: SyncConflictRecord
+): Promise<void> {
+  const saved = await idbPut(STORE_CONFLICTS, conflict);
+  const next = [
+    ...memoryConflicts.filter((c) => c.id !== conflict.id),
+    conflict,
+  ];
+  memoryConflicts = next;
+  if (!saved) {
+    writeLocalStorageJson(LS_CONFLICTS_KEY, next);
+  }
 }
 
 export async function removeCachedConflict(conflictId: string): Promise<void> {
-  const current = await listCachedConflicts();
-  const next = current.filter((item) => item.id !== conflictId);
-  memoryConflicts = next;
-  writeLocalStorageJson(LS_CONFLICTS_KEY, next);
   await idbDelete(STORE_CONFLICTS, conflictId);
-  emitQueueChange();
+  memoryConflicts = memoryConflicts.filter((c) => c.id !== conflictId);
+  writeLocalStorageJson(LS_CONFLICTS_KEY, memoryConflicts);
+  await notifyQueueListeners();
 }
 
-export async function getQueueSnapshot(): Promise<OfflineQueueSnapshot> {
-  const [pending, conflicts, simulatedOffline, lastSyncAt] = await Promise.all([
-    listPendingMutations(),
-    listCachedConflicts(),
-    getSimulatedOffline(),
-    getLastSyncAt(),
-  ]);
-  const navigatorOnline = isNavigatorOnline();
-  const storageMode = hasIndexedDb()
-    ? "indexeddb"
-    : hasBrowserWindow()
-      ? "localstorage"
-      : "memory";
-
-  return {
-    pending,
-    pendingCount: pending.length,
-    conflicts,
-    navigatorOnline,
-    simulatedOffline,
-    effectiveOnline: navigatorOnline && !simulatedOffline,
-    isSyncing: activeSyncPromise !== null,
-    lastSyncAt,
-    storageMode,
-  };
-}
-
-function normalizeConflict(raw: Record<string, unknown>): SyncConflictRecord {
-  const clientId = String(raw.clientId ?? raw.client_id ?? "");
-  const id = String(raw.id ?? raw.conflictId ?? (clientId || generateClientId()));
+function normalizeServerConflict(raw: unknown): SyncConflictRecord | null {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as Record<string, unknown>;
+  const id = String(obj.id ?? obj.conflictId ?? generateClientId());
+  const clientId = String(obj.clientId ?? obj.client_uuid ?? obj.client_id ?? id);
   return {
     id,
     clientId,
-    entityType: String(raw.entityType ?? raw.entity_type ?? "unknown"),
-    entityId: raw.entityId ? String(raw.entityId) : raw.entity_id ? String(raw.entity_id) : null,
+    entityType: String(obj.entityType ?? obj.entity_type ?? "record"),
+    entityId: obj.entityId
+      ? String(obj.entityId)
+      : obj.entity_id
+        ? String(obj.entity_id)
+        : null,
     clientUpdatedAt: String(
-      raw.clientUpdatedAt ?? raw.client_updated_at ?? new Date().toISOString()
+      obj.clientUpdatedAt ?? obj.client_updated_at ?? new Date().toISOString()
     ),
     baseVersion:
-      typeof raw.baseVersion === "number"
-        ? raw.baseVersion
-        : typeof raw.base_version === "number"
-          ? raw.base_version
+      typeof obj.baseVersion === "number"
+        ? obj.baseVersion
+        : typeof obj.base_version === "number"
+          ? obj.base_version
           : undefined,
     serverVersion:
-      typeof raw.serverVersion === "number"
-        ? raw.serverVersion
-        : typeof raw.server_version === "number"
-          ? raw.server_version
+      typeof obj.serverVersion === "number"
+        ? obj.serverVersion
+        : typeof obj.server_version === "number"
+          ? obj.server_version
           : undefined,
     clientPayload:
-      (raw.clientPayload as Record<string, unknown>) ??
-      (raw.client_payload as Record<string, unknown>) ??
-      (raw.payload as Record<string, unknown>) ??
+      (obj.clientPayload as Record<string, unknown>) ??
+      (obj.payload as Record<string, unknown>) ??
       {},
     serverPayload:
-      (raw.serverPayload as Record<string, unknown> | null | undefined) ??
-      (raw.server_payload as Record<string, unknown> | null | undefined) ??
+      (obj.server_snapshot as Record<string, unknown>) ??
+      (obj.serverPayload as Record<string, unknown>) ??
       null,
-    reason: String(raw.reason ?? "Bentrokan versi saat sinkronisasi luring."),
-    status: String(raw.status ?? "pending"),
-    createdAt: String(raw.createdAt ?? raw.created_at ?? new Date().toISOString()),
+    reason: String(
+      obj.reason ??
+        obj.conflict_reason ??
+        "Versi data HP tertinggal dari server. Menunggu pilihan pengurus koperasi."
+    ),
+    status: String(obj.status ?? "conflict_pending"),
+    createdAt: String(obj.createdAt ?? obj.created_at ?? new Date().toISOString()),
   };
 }
 
 export async function flushQueue(options?: {
   force?: boolean;
-  endpoint?: string;
 }): Promise<FlushQueueResult> {
   if (activeSyncPromise) {
     return activeSyncPromise;
   }
 
   const run = async (): Promise<FlushQueueResult> => {
-    const pending = await listPendingMutations();
+    const [{ items: pending }, simulatedOffline] = await Promise.all([
+      listPendingMutations(),
+      getSimulatedOffline(),
+    ]);
+
+    const navigatorOnline = getNavigatorOnline();
+    // Respect simulatedOffline even on manual click so simulation is honest!
+    if (simulatedOffline || (!options?.force && !navigatorOnline)) {
+      return {
+        appliedCount: 0,
+        conflictCount: 0,
+        rejectedCount: 0,
+        pendingCount: pending.length,
+        applied: [],
+        conflicts: [],
+        skippedOffline: true,
+        errorMessage: simulatedOffline
+          ? "Matikan Simulasi Tanpa Sinyal terlebih dahulu untuk mengirim data."
+          : undefined,
+      };
+    }
+
     if (pending.length === 0) {
       return {
         appliedCount: 0,
         conflictCount: 0,
+        rejectedCount: 0,
         pendingCount: 0,
         applied: [],
         conflicts: [],
@@ -477,57 +651,72 @@ export async function flushQueue(options?: {
       };
     }
 
-    const online = await isEffectiveOnline();
-    if (!online && !options?.force) {
-      return {
-        appliedCount: 0,
-        conflictCount: 0,
-        pendingCount: pending.length,
-        applied: [],
-        conflicts: [],
-        skippedOffline: true,
-      };
-    }
-
-    emitQueueChange();
-    const endpoint = options?.endpoint ?? "/api/sync";
+    await notifyQueueListeners();
 
     try {
-      const response = await fetch(endpoint, {
+      const response = await fetch("/api/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",
         body: JSON.stringify({
           items: pending.map((item) => ({
             clientId: item.clientId,
+            client_uuid: item.clientId,
             entityType: item.entityType,
+            entity_type: item.entityType,
             entityId: item.entityId ?? undefined,
+            entity_id: item.entityId ?? undefined,
             action: item.action ?? "create",
             baseVersion: item.baseVersion ?? 1,
+            base_version: item.baseVersion ?? 1,
             clientUpdatedAt: item.clientUpdatedAt,
+            client_updated_at: item.clientUpdatedAt,
             payload: item.payload,
           })),
         }),
       });
 
-      const body = (await response.json().catch(() => ({}))) as Record<string, unknown>;
-      if (!response.ok) {
-        const message = String(
-          body.error ?? body.message ?? `Sinkronisasi gagal (${response.status}).`
-        );
-        const updatedPending = pending.map((item) => ({
-          ...item,
-          attempts: (item.attempts ?? 0) + 1,
-          lastError: message,
-        }));
-        memoryPending = updatedPending;
-        writeLocalStorageJson(LS_PENDING_KEY, updatedPending);
-        await Promise.all(updatedPending.map((item) => idbPut(STORE_PENDING, item)));
-        emitQueueChange();
+      const data = (await response.json().catch(() => ({}))) as Record<
+        string,
+        unknown
+      >;
+
+      if (
+        response.status === 503 &&
+        (data.offline === true || response.headers.get("X-Kriya-Offline") === "1")
+      ) {
+        reportNetworkOffline();
         return {
           appliedCount: 0,
           conflictCount: 0,
-          pendingCount: updatedPending.length,
+          rejectedCount: 0,
+          pendingCount: pending.length,
+          applied: [],
+          conflicts: [],
+          skippedOffline: true,
+          errorMessage:
+            "Server belum terjangkau. Catatan tetap aman di perangkat dan akan dikirim otomatis saat terhubung.",
+        };
+      }
+
+      if (!response.ok) {
+        const message =
+          typeof data.error === "string"
+            ? data.error
+            : `Sinkronisasi gagal (HTTP ${response.status}).`;
+        for (const item of pending) {
+          const updated: OfflineMutationItem = {
+            ...item,
+            attempts: (item.attempts ?? 0) + 1,
+            lastError: message,
+          };
+          await idbPut(STORE_PENDING, updated);
+        }
+        return {
+          appliedCount: 0,
+          conflictCount: 0,
+          rejectedCount: pending.length,
+          pendingCount: pending.length,
           applied: [],
           conflicts: [],
           skippedOffline: false,
@@ -535,158 +724,171 @@ export async function flushQueue(options?: {
         };
       }
 
-      const appliedRaw = Array.isArray(body.applied) ? body.applied : [];
-      const conflictsRaw = Array.isArray(body.conflicts) ? body.conflicts : [];
+      const appliedList = Array.isArray(data.applied) ? data.applied : [];
+      const rawConflicts = Array.isArray(data.conflicts) ? data.conflicts : [];
+      const rawRejected = Array.isArray(data.rejected)
+        ? (data.rejected as Array<{ client_uuid?: string; error?: string }>)
+        : [];
+      const parsedConflicts = rawConflicts
+        .map(normalizeServerConflict)
+        .filter((c): c is SyncConflictRecord => c !== null);
 
-      const appliedIds = new Set<string>();
-      for (const entry of appliedRaw) {
-        if (entry && typeof entry === "object") {
-          const rec = entry as Record<string, unknown>;
-          const cid = String(rec.clientId ?? rec.client_id ?? "");
-          if (cid) appliedIds.add(cid);
+      for (const conflict of parsedConflicts) {
+        await saveCachedConflict(conflict);
+      }
+
+      const processedIds = new Set<string>();
+      for (const entry of appliedList) {
+        if (typeof entry === "string") {
+          processedIds.add(entry);
+        } else if (entry && typeof entry === "object") {
+          const obj = entry as Record<string, unknown>;
+          const cid = obj.clientId ?? obj.client_uuid ?? obj.client_id;
+          if (typeof cid === "string") processedIds.add(cid);
+        }
+      }
+      for (const c of parsedConflicts) {
+        processedIds.add(c.clientId);
+      }
+
+      const rejectedMap = new Map<string, string>();
+      for (const rej of rawRejected) {
+        if (rej.client_uuid) {
+          rejectedMap.set(rej.client_uuid, rej.error ?? "Data ditolak oleh server.");
         }
       }
 
-      const normalizedConflicts: SyncConflictRecord[] = [];
-      const conflictIds = new Set<string>();
-      for (const entry of conflictsRaw) {
-        if (entry && typeof entry === "object") {
-          const conflict = normalizeConflict(entry as Record<string, unknown>);
-          normalizedConflicts.push(conflict);
-          if (conflict.clientId) conflictIds.add(conflict.clientId);
+      for (const item of pending) {
+        if (processedIds.has(item.clientId)) {
+          await removePendingMutation(item.clientId);
+        } else if (rejectedMap.has(item.clientId)) {
+          const updated: OfflineMutationItem = {
+            ...item,
+            attempts: (item.attempts ?? 0) + 1,
+            lastError: rejectedMap.get(item.clientId) ?? "Ditolak server.",
+          };
+          await idbPut(STORE_PENDING, updated);
         }
       }
 
-      // If server processed items without returning per-item clientId list, clear all submitted items when appliedCount matches.
-      const serverAppliedCount =
-        typeof body.appliedCount === "number" ? body.appliedCount : appliedRaw.length;
-      const handledIds = new Set([...appliedIds, ...conflictIds]);
-      const remaining =
-        handledIds.size > 0
-          ? pending.filter((item) => !handledIds.has(item.clientId))
-          : serverAppliedCount >= pending.length && normalizedConflicts.length === 0
-            ? []
-            : pending;
-
-      memoryPending = remaining;
-      writeLocalStorageJson(LS_PENDING_KEY, remaining);
-      await idbClear(STORE_PENDING);
-      await Promise.all(remaining.map((item) => idbPut(STORE_PENDING, item)));
-
-      if (normalizedConflicts.length > 0) {
-        const existingConflicts = await listCachedConflicts();
-        const merged = [
-          ...existingConflicts.filter(
-            (c) => !normalizedConflicts.some((nc) => nc.id === c.id)
-          ),
-          ...normalizedConflicts,
-        ];
-        memoryConflicts = merged;
-        writeLocalStorageJson(LS_CONFLICTS_KEY, merged);
-        await Promise.all(merged.map((c) => idbPut(STORE_CONFLICTS, c)));
-      }
-
+      memoryServerReachable = true;
       await setLastSyncAt(new Date().toISOString());
-      emitQueueChange();
+      const remaining = (await listPendingMutations()).items;
 
-      return {
-        appliedCount: appliedRaw.length || serverAppliedCount,
-        conflictCount: normalizedConflicts.length,
+      const result: FlushQueueResult = {
+        appliedCount: appliedList.length,
+        conflictCount: parsedConflicts.length,
+        rejectedCount: rawRejected.length,
         pendingCount: remaining.length,
-        applied: appliedRaw,
-        conflicts: normalizedConflicts,
+        applied: appliedList,
+        conflicts: parsedConflicts,
         skippedOffline: false,
+        errorMessage:
+          rawRejected.length > 0
+            ? `${rawRejected.length} catatan ditolak server. Periksa pesan di daftar antrean.`
+            : undefined,
       };
-    } catch (error) {
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Jaringan tidak terhubung. Data tetap aman di antrean luring.";
-      const updatedPending = pending.map((item) => ({
-        ...item,
-        attempts: (item.attempts ?? 0) + 1,
-        lastError: message,
-      }));
-      memoryPending = updatedPending;
-      writeLocalStorageJson(LS_PENDING_KEY, updatedPending);
-      await Promise.all(updatedPending.map((item) => idbPut(STORE_PENDING, item)));
-      emitQueueChange();
+      notifySyncComplete(result);
+      return result;
+    } catch {
+      reportNetworkOffline();
       return {
         appliedCount: 0,
         conflictCount: 0,
-        pendingCount: updatedPending.length,
+        rejectedCount: 0,
+        pendingCount: pending.length,
         applied: [],
         conflicts: [],
         skippedOffline: true,
-        errorMessage: message,
+        errorMessage:
+          "Koneksi terputus saat mengirim data. Catatan tetap aman di perangkat.",
       };
     }
   };
 
-  activeSyncPromise = run().finally(() => {
+  activeSyncPromise = run().finally(async () => {
     activeSyncPromise = null;
-    emitQueueChange();
+    await notifyQueueListeners();
   });
+
   return activeSyncPromise;
 }
 
-export function ensureNetworkListeners(): void {
-  if (!hasBrowserWindow() || listenersInitialized) return;
-  listenersInitialized = true;
-
-  window.addEventListener("online", () => {
-    emitQueueChange();
-    void (async () => {
-      const simOffline = await getSimulatedOffline();
-      const pending = await listPendingMutations();
-      if (!simOffline && pending.length > 0) {
-        await flushQueue();
-      }
-    })();
-  });
-
-  window.addEventListener("offline", () => {
-    emitQueueChange();
-  });
-}
-
 export function subscribeQueueState(
-  onUpdate: (snapshot: OfflineQueueSnapshot) => void
+  listener: (snapshot: OfflineQueueSnapshot) => void
 ): () => void {
-  if (!hasBrowserWindow()) {
-    return () => {};
-  }
-  ensureNetworkListeners();
+  if (!hasBrowserWindow()) return () => {};
 
-  let cancelled = false;
-  const refresh = () => {
-    void getQueueSnapshot().then((snapshot) => {
-      if (!cancelled) onUpdate(snapshot);
+  if (!listenersInitialized) {
+    listenersInitialized = true;
+    window.addEventListener("online", () => {
+      void probeServerReachability();
     });
-  };
+    window.addEventListener("offline", () => {
+      reportNetworkOffline();
+      void notifyQueueListeners();
+    });
+    window.addEventListener("kriya:android-network", (ev: Event) => {
+      const detail = (ev as CustomEvent<{ connected?: boolean }>).detail;
+      if (detail && detail.connected === false) {
+        reportNetworkOffline();
+      } else {
+        void probeServerReachability();
+      }
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (
+        document.visibilityState === "visible" &&
+        !memorySimOffline &&
+        (!memoryServerReachable || memoryPending.length > 0)
+      ) {
+        void probeServerReachability();
+      }
+    });
+    window.addEventListener("focus", () => {
+      if (
+        !memorySimOffline &&
+        (!memoryServerReachable || memoryPending.length > 0)
+      ) {
+        void probeServerReachability();
+      }
+    });
+    window.setInterval(() => {
+      if (
+        !memorySimOffline &&
+        document.visibilityState === "visible" &&
+        (!memoryServerReachable || memoryPending.length > 0)
+      ) {
+        void probeServerReachability();
+      }
+    }, 6000);
+  }
 
-  const handleStorage = (event: StorageEvent) => {
-    if (
-      event.key === LS_PENDING_KEY ||
-      event.key === LS_CONFLICTS_KEY ||
-      event.key === LS_SIM_OFFLINE_KEY ||
-      event.key === LS_LAST_SYNC_KEY
-    ) {
-      refresh();
+  const handler = (event: Event) => {
+    const custom = event as CustomEvent<OfflineQueueSnapshot>;
+    if (custom.detail) {
+      listener(custom.detail);
     }
   };
 
-  window.addEventListener(QUEUE_EVENT, refresh);
-  window.addEventListener("online", refresh);
-  window.addEventListener("offline", refresh);
-  window.addEventListener("storage", handleStorage);
-  refresh();
+  window.addEventListener(QUEUE_EVENT, handler);
+  void getQueueSnapshot().then(listener);
 
   return () => {
-    cancelled = true;
-    window.removeEventListener(QUEUE_EVENT, refresh);
-    window.removeEventListener("online", refresh);
-    window.removeEventListener("offline", refresh);
-    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(QUEUE_EVENT, handler);
   };
+}
+
+export function subscribeSyncComplete(
+  listener: (result: FlushQueueResult) => void
+): () => void {
+  if (!hasBrowserWindow()) return () => {};
+  const handler = (event: Event) => {
+    const custom = event as CustomEvent<FlushQueueResult>;
+    if (custom.detail) {
+      listener(custom.detail);
+    }
+  };
+  window.addEventListener(SYNC_COMPLETE_EVENT, handler);
+  return () => window.removeEventListener(SYNC_COMPLETE_EVENT, handler);
 }

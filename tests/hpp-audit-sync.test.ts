@@ -173,8 +173,8 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
     expect(aggRes.status).toBe(200);
     const aggData = await aggRes.json();
     expect(aggData.raw_hpp_exposed).toBe(false);
-    expect(aggData.count).toBe(5);
-    expect(aggData.average_margin_pct).toBeGreaterThan(14.5);
+    expect(aggData.count).toBe(7);
+    expect(aggData.average_margin_pct).toBeGreaterThan(14.8);
 
     const movRes = await movGet(
       new Request("http://localhost/api/dashboard/mov", {
@@ -193,6 +193,7 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
     const clientUuidNew = "offline-cap-uuid-001";
     const clientUuidConflict = "offline-cap-conflict-002";
 
+    const nowIso = new Date().toISOString();
     const pushRes = await syncPost(
       new Request("http://localhost/api/sync", {
         method: "POST",
@@ -202,13 +203,13 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
             {
               client_uuid: clientUuidNew,
               entity_type: "capacity",
-              client_updated_at: "2027-02-21T09:00:00.000Z",
+              client_updated_at: nowIso,
               payload: {
                 wood_type: "Kayu Jati Luring",
                 weekly_capacity_units: 16,
                 drying_days: 15,
                 drying_start_date: "2027-02-22",
-                notes: "Dicatat saat luring",
+                notes: "Dicatat saat tanpa sinyal",
               },
             },
             {
@@ -216,10 +217,9 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
               entity_type: "order",
               entity_id: "ord_01", // server version is 2
               base_version: 1, // stale -> routes to conflict queue
-              client_updated_at: "2027-02-21T09:05:00.000Z",
+              client_updated_at: nowIso,
               payload: {
                 status: "Produksi",
-                qty: 35,
               },
             },
           ],
@@ -241,7 +241,7 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
             {
               client_uuid: clientUuidNew,
               entity_type: "capacity",
-              client_updated_at: "2027-02-21T09:00:00.000Z",
+              client_updated_at: nowIso,
               payload: {
                 wood_type: "Kayu Jati Luring",
                 weekly_capacity_units: 16,
@@ -301,7 +301,7 @@ describe("HPP Owner Isolation, Immutable Audit Logs, Margin Survey & Offline Syn
               entityType: "capacities",
               action: "create",
               baseVersion: 1,
-              clientUpdatedAt: "2027-02-22T10:00:00.000Z",
+              clientUpdatedAt: new Date().toISOString(),
               payload: {
                 wood_type: "Kayu Jati Kiln",
                 weekly_capacity_units: 12,

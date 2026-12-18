@@ -24,17 +24,17 @@ const STEPS = [
   {
     step: "1",
     title: "Pemasok & Perajin Catat di Bengkel",
-    desc: "Masukkan asal bahan dan jadwal pengeringan kiln lewat HP dengan cepat.",
+    desc: "Masukkan asal bahan dan jadwal pengeringan oven lewat HP dengan cepat.",
   },
   {
     step: "2",
-    title: "Koperasi Bantu Pemeriksaan",
-    desc: "Dokumen bahan dan kesesuaian mutu diperiksa sebelum jadwal kirim disetujui.",
+    title: "Koperasi & Lembaga Periksa Berkas",
+    desc: "Dokumen bahan disahkan lembaga verifikasi dan mutu diperiksa sebelum jadwal kirim disetujui.",
   },
   {
     step: "3",
     title: "Eksportir & Pembeli Pantau Pesanan",
-    desc: "Status pesanan dan bukti cek mutu langsung terlihat jelas hingga pengiriman.",
+    desc: "Status pesanan, bukti cek mutu, dan jadwal kontainer langsung terlihat jelas hingga pengiriman.",
   },
 ] as const;
 
@@ -73,15 +73,15 @@ export function HeroSection() {
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-ink-muted">Bengkel Pilot</dt>
+            <dt className="text-xs font-medium text-ink-muted">Bengkel Tahap Awal</dt>
             <dd className="mt-1 text-2xl font-bold tabular-nums text-ink">
               300
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-ink-muted">Jadwal Kayu</dt>
+            <dt className="text-xs font-medium text-ink-muted">Pengeringan Kayu</dt>
             <dd className="mt-1 whitespace-nowrap text-xl font-bold tabular-nums text-ink sm:text-2xl">
-              14-21 hr
+              14-21 hari
             </dd>
           </div>
         </dl>

@@ -1,0 +1,92 @@
+flowchart TD
+    %% 1. AUTH & ONBOARDING
+    START(["User Opens KriyaEkspor PWA / Web"]) --> AUTH_CHOICE{"Has Account?"}
+    AUTH_CHOICE -- "No: Sign Up" --> REG["POST /api/auth/register"]
+    REG --> ROLE_CHK{"Allowed Self-Signup Role?"}
+    ROLE_CHK -- "koperasi / verifikator" --> REG_403["403 Blocked: Governance Roles Assigned by Consortium"]
+    ROLE_CHK -- "perajin / pemasok / desainer / eksportir" --> CREATE_USR["Hash Password (scrypt) + Create User"]
+    CREATE_USR --> AUTO_PROV{"Role Provisioning"}
+    AUTO_PROV -- "perajin" --> NEW_WS["Create Isolated Workshop Record"]
+    AUTO_PROV -- "pemasok" --> NEW_SUP["Enroll in 6-Month Small Supplier Clinic"]
+    AUTO_PROV -- "desainer / eksportir" --> SET_COOKIE["Create Session + HttpOnly Signed Cookie"]
+    NEW_WS --> SET_COOKIE
+    NEW_SUP --> SET_COOKIE
+
+    AUTH_CHOICE -- "Yes: Login" --> LOGIN["POST /api/auth/login (Rate Limit: 15 fails / 5m)"]
+    LOGIN --> LOGIN_OK{"Valid Credentials?"}
+    LOGIN_OK -- "No" --> LOGIN_ERR["401 + Audit Log LOGIN_FAILED (429 if throttled)"]
+    LOGIN_OK -- "Yes" --> SET_COOKIE
+
+    SET_COOKIE --> DASH["Role-Scoped Dashboard (/dashboard)"]
+
+    %% 2. UPSTREAM MATERIAL & LVLK VERIFICATION
+    subgraph S1["A. Upstream Legality & Public QR (Pemasok / Perajin -> Verifikator LVLK)"]
+        direction TB
+        B_IN["Pemasok / Perajin Inputs Batch: 5 Fields + Receipt Photo/PDF OR Bulk CSV Upload"]
+        B_IN --> B_STAT{"Has Proof Document?"}
+        B_STAT -- "Yes" --> B_PEND["Status: Dalam Pendampingan"]
+        B_STAT -- "No" --> B_INC["Status: Perlu Kelengkapan (Not Blocked)"]
+        B_PEND --> LVLK["Verifikator LVLK Reviews Proof"]
+        B_INC --> LVLK
+        LVLK --> B_VER["Status: Terverifikasi + HMAC-SHA256 QR Signature (Locks Batch Against Edits)"]
+        B_VER --> PUB_QR["Anyone Scans QR -> /verify/code?sig=... (No Login, Validates HMAC + Legal Disclaimer)"]
+    end
+
+    %% 3. KILN DRYING SCHEDULE
+    subgraph S2["B. Kiln Capacity & Drying Compliance (Perajin)"]
+        direction TB
+        K_IN["Perajin Records 5-Field Weekly Kiln Schedule"] --> K_VAL{"Drying Days 14 to 21?"}
+        K_VAL -- "No" --> K_ERR["400 Rejected: Prevents Export Wood Warping/Cracking"]
+        K_VAL -- "Yes" --> K_SAVE["Saved -> Updates MOV-2 Drying Compliance"]
+    end
+
+    %% 4. IP-PROTECTED CATALOG, NDA & RFQ->PO
+    subgraph S3["C. Design Catalog, NDA Watermark & Two-Stage CAD Unlock"]
+        direction TB
+        DES_UP["Desainer / Owning Perajin Uploads or Edits 2D Blueprint + 3D/CAD (.obj/.step)"] --> CAT_ACCESS{"Who Requests Catalog?"}
+        CAT_ACCESS -- "Competitor Perajin / Pemasok / Verifikator" --> CAT_403["403 Forbidden + Audit Log"]
+        CAT_ACCESS -- "Pembeli / Eksportir" --> NDA_CHK{"Active NDA (Not Revoked)?"}
+        NDA_CHK -- "Revoked by Koperasi" --> NDA_REV["403 Permanently Blocked (No Self-Unrevoke)"]
+        NDA_CHK -- "Not Signed" --> NDA_SIGN["Sign NDA-KRIYA-v1.0 -> Generate Watermark Seed"]
+        NDA_SIGN --> PREV_OPEN
+        NDA_CHK -- "Active" --> PREV_OPEN["Unlock 3D Interactive View + 2D Blueprint with Identity & Timestamp Watermark (CAD Still Locked)"]
+        PREV_OPEN --> RFQ["Buyer Submits RFQ -> Order Status: RFQ, cad_unlocked = 0"]
+        RFQ --> PO_CONF["Owning Perajin / Koperasi Confirms PO (Atomic BEGIN IMMEDIATE + expected_version Lock)"]
+        PO_CONF --> VER_CHK{"Version Matches Server?"}
+        VER_CHK -- "Stale Version" --> ERR_409["409 Conflict -> Must Reload Latest Data"]
+        VER_CHK -- "Match" --> PO_OK["Status: Dikonfirmasi, cad_unlocked = 1 -> Buyer Downloads .step/.obj CAD (Audit Logged)"]
+    end
+
+    %% 5. PRODUCTION, QC REWORK LOOP & CONSOLIDATION
+    subgraph S4["D. Production, Spec Revisions, QC Rework Loop & Container Consolidation"]
+        direction TB
+        PROD["Order in Produksi (+ Optional Koperasi Multi-Workshop Suborders & Batch Links)"]
+        PROD --> SPEC_REV{"Spec Change Requested?"}
+        SPEC_REV -- "Yes" --> REV_APP["Formal Revision Proposal -> Approval Bumps spec_version"]
+        REV_APP --> QC_IN
+        SPEC_REV -- "No" --> QC_IN["Perajin/Inspector Submits QC: Moisture %, Dimensions, Finishing + Photo"]
+        QC_IN --> QC_RULE{"Moisture <= Limit AND Dim Pass AND Finish Pass?"}
+        QC_RULE -- "FAIL" --> REWORK["rework_required = 1 -> Reverts Order to Produksi + Rework Banner"]
+        REWORK --> PROD
+        QC_RULE -- "PASS" --> QC_PASS["rework_required = 0 (First Attempt Counts Toward MOV-1) -> Status: Siap Kirim"]
+        QC_PASS --> SHIP["Koperasi Consolidates Multi-Workshop Orders into Shared Container (/dashboard/pengiriman)"]
+        SHIP --> DONE["Status: Terkirim -> Selesai"]
+    end
+
+    %% 6. PRIVATE HPP, K-ANONYMOUS SURVEY & EXECUTIVE MOV
+    subgraph S5["E. Private HPP Isolation, k-Anonymous Margin & MOV Governance"]
+        direction TB
+        HPP_REQ{"Who Requests /api/hpp?"}
+        HPP_REQ -- "Non-Owner (Koperasi / Eksportir / Competitor)" --> HPP_403["403 Forbidden + Recorded in Immutable SHA-256 Audit Chain"]
+        HPP_REQ -- "Owning Perajin Only" --> HPP_CALC["Private HPP Calculator (Material + Labor + Overhead + Rework vs Price)"]
+        HPP_CALC --> SURV["Optional Voluntary Monthly Margin % Survey (Zero PII, Hash Dedup 409)"]
+        SURV --> K_ANON{"Cluster Respondents >= 2?"}
+        K_ANON -- "No" --> HIDE_AVG["Cluster Average Suppressed (k-Anonymity Protection)"]
+        K_ANON -- "Yes" --> MOV_DASH["Koperasi Views Genuine MOV-1..6 + Exports CSV/JSON for Dinas Perindustrian (Never Raw HPP)"]
+    end
+
+    DASH --> S1
+    DASH --> S2
+    DASH --> S3
+    PO_OK --> S4
+    DASH --> S5

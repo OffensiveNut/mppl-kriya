@@ -36,9 +36,9 @@ describe("Auth, Session Cookie & Middleware Guard", () => {
     expect(verifyPassword(DEMO_PASSWORD, "malformed")).toBe(false);
   });
 
-  it("logs in all 5 actor roles and sets signed HttpOnly cookie", async () => {
+  it("logs in all 6 streamlined actor roles and sets signed HttpOnly cookie", async () => {
     const rolesSeen = new Set<string>();
-    for (const acc of DEMO_ACCOUNTS.slice(0, 5)) {
+    for (const acc of DEMO_ACCOUNTS) {
       const res = await loginPost(
         new Request("http://localhost/api/auth/login", {
           method: "POST",
@@ -68,11 +68,12 @@ describe("Auth, Session Cookie & Middleware Guard", () => {
       rolesSeen.add(acc.role);
     }
     expect([...rolesSeen].sort()).toEqual([
+      "desainer",
       "eksportir",
       "koperasi",
       "pemasok",
-      "pembeli",
       "perajin",
+      "verifikator",
     ]);
   });
 

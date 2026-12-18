@@ -11,16 +11,16 @@ export function TopNav() {
 
         <nav aria-label="Menu utama" className="flex items-center gap-4 sm:gap-6">
           <a
-            href="#cara-kerja"
-            className="hidden text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:inline-block"
-          >
-            Cara Kerja
-          </a>
-          <a
             href="#keamanan"
             className="hidden text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:inline-block"
           >
             Keamanan
+          </a>
+          <a
+            href="#cara-kerja"
+            className="hidden text-sm font-medium text-ink-secondary transition-colors hover:text-ink sm:inline-block"
+          >
+            Cara Kerja
           </a>
           <ThemeToggle />
           <Button asChild size="sm">

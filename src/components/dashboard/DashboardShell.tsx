@@ -15,6 +15,7 @@ import {
   QrCode,
   RefreshCw,
   Settings,
+  Ship,
   UserCircle,
   Wallet,
 } from "lucide-react";
@@ -38,6 +39,7 @@ interface NavItem {
   label: string;
   shortLabel: string;
   icon: LucideIcon;
+  mobilePrimary?: boolean;
 }
 
 const ROUTE_TITLES: Record<string, string> = {
@@ -46,8 +48,9 @@ const ROUTE_TITLES: Record<string, string> = {
   "/dashboard/batch": "Asal Bahan",
   "/dashboard/katalog": "Katalog Desain",
   "/dashboard/pesanan": "Pesanan",
+  "/dashboard/pengiriman": "Pengiriman",
   "/dashboard/margin": "Modal & Untung",
-  "/dashboard/sinkronisasi": "Data Offline",
+  "/dashboard/sinkronisasi": "Data Tanpa Sinyal",
   "/dashboard/pengaturan": "Akun Saya",
 };
 
@@ -55,39 +58,50 @@ function getNavItemsForRole(role?: string | null): NavItem[] {
   switch (role) {
     case "pemasok":
       return [
-        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home },
-        { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode },
-        { href: "/dashboard/kapasitas", label: "Jadwal Kayu", shortLabel: "Kayu", icon: Flame },
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode, mobilePrimary: true },
+        { href: "/dashboard/kapasitas", label: "Kebutuhan Bengkel", shortLabel: "Bengkel", icon: Flame, mobilePrimary: true },
       ];
     case "eksportir":
       return [
-        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home },
-        { href: "/dashboard/katalog", label: "Katalog Desain", shortLabel: "Katalog", icon: BookOpen },
-        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck },
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/katalog", label: "Katalog Desain", shortLabel: "Katalog", icon: BookOpen, mobilePrimary: true },
+        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck, mobilePrimary: true },
+        { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode, mobilePrimary: true },
         { href: "/dashboard/kapasitas", label: "Jadwal Kayu", shortLabel: "Kayu", icon: Flame },
+        { href: "/dashboard/pengiriman", label: "Pengiriman", shortLabel: "Kirim", icon: Ship },
       ];
-    case "pembeli":
+    case "desainer":
       return [
-        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home },
-        { href: "/dashboard/katalog", label: "Katalog Desain", shortLabel: "Katalog", icon: BookOpen },
-        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck },
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/katalog", label: "Katalog Desain", shortLabel: "Katalog", icon: BookOpen, mobilePrimary: true },
+        { href: "/dashboard/pesanan", label: "Pesanan & Revisi", shortLabel: "Pesanan", icon: ClipboardCheck, mobilePrimary: true },
+      ];
+    case "verifikator":
+      return [
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/batch", label: "Verifikasi Bahan", shortLabel: "Verifikasi", icon: QrCode, mobilePrimary: true },
       ];
     case "koperasi":
       return [
-        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home },
-        { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode },
-        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck },
-        { href: "/dashboard/sinkronisasi", label: "Data Offline", shortLabel: "Offline", icon: RefreshCw },
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode, mobilePrimary: true },
+        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck, mobilePrimary: true },
+        { href: "/dashboard/pengiriman", label: "Pengiriman", shortLabel: "Kirim", icon: Ship },
+        { href: "/dashboard/katalog", label: "Katalog & NDA", shortLabel: "Katalog", icon: BookOpen },
+        { href: "/dashboard/kapasitas", label: "Jadwal Kayu", shortLabel: "Kayu", icon: Flame },
+        { href: "/dashboard/sinkronisasi", label: "Data Tanpa Sinyal", shortLabel: "Offline", icon: RefreshCw, mobilePrimary: true },
         { href: "/dashboard/margin", label: "Ringkasan Margin", shortLabel: "Margin", icon: Wallet },
       ];
     case "perajin":
     default:
       return [
-        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home },
-        { href: "/dashboard/kapasitas", label: "Jadwal Kayu", shortLabel: "Kayu", icon: Flame },
+        { href: "/dashboard", label: "Beranda", shortLabel: "Beranda", icon: Home, mobilePrimary: true },
+        { href: "/dashboard/kapasitas", label: "Jadwal Kayu", shortLabel: "Kayu", icon: Flame, mobilePrimary: true },
         { href: "/dashboard/batch", label: "Asal Bahan", shortLabel: "Bahan", icon: QrCode },
-        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck },
-        { href: "/dashboard/margin", label: "Modal & Untung", shortLabel: "Modal", icon: Wallet },
+        { href: "/dashboard/katalog", label: "Katalog Saya", shortLabel: "Katalog", icon: BookOpen },
+        { href: "/dashboard/pesanan", label: "Pesanan", shortLabel: "Pesanan", icon: ClipboardCheck, mobilePrimary: true },
+        { href: "/dashboard/margin", label: "Modal & Untung", shortLabel: "Modal", icon: Wallet, mobilePrimary: true },
       ];
   }
 }
@@ -115,7 +129,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
     return ROUTE_TITLES[pathname] ?? "KriyaEkspor";
   }, [navItems, pathname]);
 
-  const mobileBarItems = navItems.slice(0, 4);
+  const mobileBarItems = React.useMemo(() => {
+    const primaries = navItems.filter((i) => i.mobilePrimary);
+    return (primaries.length > 0 ? primaries : navItems).slice(0, 4);
+  }, [navItems]);
+
+  const hasSyncInNav = navItems.some(
+    (item) => item.href === "/dashboard/sinkronisasi"
+  );
 
   return (
     <div className="min-h-screen bg-canvas text-ink">
@@ -123,7 +144,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         {/* Desktop Sidebar */}
         <aside
           aria-label="Menu utama"
-          className="hidden lg:flex lg:w-[240px] lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-surface"
+          className="hidden lg:flex lg:w-[244px] lg:shrink-0 lg:flex-col lg:border-r lg:border-border lg:bg-surface"
         >
           <div className="sticky top-0 flex h-screen flex-col justify-between overflow-y-auto px-4 py-5">
             <div className="space-y-6">
@@ -205,22 +226,24 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                   href="/dashboard/pengaturan"
                   className={cn(
                     "inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg",
-                    pathname === "/dashboard/pengaturan"
+                    isRouteActive(pathname, "/dashboard/pengaturan")
                       ? "border-accent-border bg-accent-soft text-accent-fg"
                       : "border-border bg-surface text-ink-secondary hover:bg-subtle hover:text-ink"
                   )}
                 >
-                  <Settings className="h-3.5 w-3.5" aria-hidden="true" />
+                  <UserCircle className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Akun</span>
                 </Link>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => void logout()}
-                  className="inline-flex h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg cursor-pointer"
+                  className="flex-1"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Keluar</span>
-                </button>
+                </Button>
               </div>
             </div>
           </div>
@@ -230,13 +253,13 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         <div className="flex min-w-0 flex-1 flex-col">
           <header className="sticky top-0 z-30 border-b border-border bg-surface/95 backdrop-blur-xs">
             <div className="mx-auto flex h-16 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
-              <div className="flex min-w-0 items-center gap-3">
+              <div className="flex min-w-0 items-center gap-2.5">
                 <Link
                   href="/dashboard"
-                  aria-label="Beranda KriyaEkspor"
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg text-white lg:hidden focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg"
+                  aria-label="KriyaEkspor Beranda"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-accent-bg text-white lg:hidden"
                 >
-                  <Layers className="h-5 w-5" aria-hidden="true" />
+                  <Layers className="h-4 w-4" aria-hidden="true" />
                 </Link>
                 <h1 className="truncate text-base font-semibold text-ink sm:text-lg">
                   {pageTitle}
@@ -288,113 +311,134 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
                 aria-current={active ? "page" : undefined}
                 className={cn(
                   "flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg",
-                  active ? "font-semibold text-accent-fg" : "text-ink-secondary"
+                  active ? "font-semibold text-accent-fg" : "text-ink-muted"
                 )}
               >
-                <Icon className="h-5 w-5 shrink-0" aria-hidden="true" />
-                <span className="max-w-full truncate">{item.shortLabel}</span>
+                <Icon className="h-5 w-5" aria-hidden="true" />
+                <span className="truncate">{item.shortLabel}</span>
               </Link>
             );
           })}
           <button
             type="button"
             onClick={() => setMobileMenuOpen(true)}
-            aria-label="Buka menu akun dan lainnya"
-            className="flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium text-ink-secondary transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg cursor-pointer"
+            aria-label={
+              queue.pendingCount > 0
+                ? `Buka menu lainnya (${queue.pendingCount} data menunggu)`
+                : "Buka menu lainnya"
+            }
+            className="relative flex min-h-[58px] flex-col items-center justify-center gap-1 px-1 py-1.5 text-[11px] font-medium text-ink-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent-fg cursor-pointer"
           >
-            <Menu className="h-5 w-5 shrink-0" aria-hidden="true" />
+            <span className="relative inline-flex">
+              <Menu className="h-5 w-5" aria-hidden="true" />
+              {queue.pendingCount > 0 ? (
+                <span className="absolute -right-2 -top-1.5 inline-flex h-4 min-w-[16px] items-center justify-center rounded-full bg-accent-bg px-1 text-[10px] font-bold tabular-nums text-white">
+                  {queue.pendingCount}
+                </span>
+              ) : null}
+            </span>
             <span>Menu</span>
           </button>
         </div>
       </nav>
 
-      {/* Mobile Drawer */}
+      {/* Mobile Drawer Menu */}
       <Dialog open={mobileMenuOpen} onOpenChange={setMobileMenuOpen}>
-        <DialogContent className="max-w-md p-6">
+        <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>Menu</DialogTitle>
+            <DialogTitle>Menu &amp; Akun</DialogTitle>
             <DialogDescription>
-              Pilih halaman yang ingin Anda buka.
+              {user
+                ? `${user.name} · ${getRoleLabel(user.role)}`
+                : "Pilih halaman yang ingin dibuka."}
             </DialogDescription>
           </DialogHeader>
 
-          {user ? (
-            <div className="flex items-center gap-3 rounded-xl border border-border bg-canvas p-3.5">
-              <UserCircle
-                className="h-8 w-8 shrink-0 text-accent-fg"
-                aria-hidden="true"
-              />
-              <div className="min-w-0">
-                <p className="truncate text-sm font-semibold text-ink">
-                  {user.name}
-                </p>
-                <p className="truncate text-xs text-ink-muted">
-                  {getRoleLabel(user.role)}
-                  {user.clusterCity ? ` · ${user.clusterCity}` : ""}
-                </p>
-              </div>
-            </div>
-          ) : null}
-
-          <nav aria-label="Menu lengkap" className="grid gap-1.5">
+          <div className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = isRouteActive(pathname, item.href);
+              const showBadge =
+                item.href === "/dashboard/sinkronisasi" &&
+                queue.pendingCount > 0;
               return (
                 <Link
                   key={item.href}
                   href={item.href}
                   onClick={() => setMobileMenuOpen(false)}
-                  aria-current={active ? "page" : undefined}
                   className={cn(
-                    "flex min-h-[44px] items-center gap-2.5 rounded-lg border px-3.5 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent-fg",
+                    "flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                     active
-                      ? "border-accent-border bg-accent-soft font-semibold text-accent-fg"
-                      : "border-border bg-surface text-ink hover:bg-subtle"
+                      ? "bg-accent-soft font-semibold text-accent-fg"
+                      : "text-ink-secondary hover:bg-subtle hover:text-ink"
                   )}
                 >
-                  <Icon className="h-4 w-4 text-accent-fg" aria-hidden="true" />
-                  <span>{item.label}</span>
+                  <span className="flex items-center gap-3">
+                    <Icon className="h-4 w-4" aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </span>
+                  {showBadge ? (
+                    <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent-bg px-1.5 text-[11px] font-bold text-white">
+                      {queue.pendingCount}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
-            <Link
-              href="/dashboard/sinkronisasi"
-              onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center justify-between rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-subtle"
-            >
-              <span className="flex items-center gap-2.5">
-                <RefreshCw className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-                <span>Data Offline</span>
-              </span>
-              {queue.pendingCount > 0 ? (
-                <span className="rounded-full bg-accent-bg px-2 py-0.5 text-xs font-bold tabular-nums text-white">
-                  {queue.pendingCount}
+
+            {!hasSyncInNav ? (
+              <Link
+                href="/dashboard/sinkronisasi"
+                onClick={() => setMobileMenuOpen(false)}
+                className={cn(
+                  "flex min-h-[44px] items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  isRouteActive(pathname, "/dashboard/sinkronisasi")
+                    ? "bg-accent-soft font-semibold text-accent-fg"
+                    : "text-ink-secondary hover:bg-subtle hover:text-ink"
+                )}
+              >
+                <span className="flex items-center gap-3">
+                  <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                  <span>Data Tanpa Sinyal</span>
                 </span>
-              ) : null}
-            </Link>
+                {queue.pendingCount > 0 ? (
+                  <span className="inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-accent-bg px-1.5 text-[11px] font-bold text-white">
+                    {queue.pendingCount}
+                  </span>
+                ) : null}
+              </Link>
+            ) : null}
+
             <Link
               href="/dashboard/pengaturan"
               onClick={() => setMobileMenuOpen(false)}
-              className="flex min-h-[44px] items-center gap-2.5 rounded-lg border border-border bg-surface px-3.5 py-2 text-sm font-medium text-ink hover:bg-subtle"
+              className={cn(
+                "flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                isRouteActive(pathname, "/dashboard/pengaturan")
+                  ? "bg-accent-soft font-semibold text-accent-fg"
+                  : "text-ink-secondary hover:bg-subtle hover:text-ink"
+              )}
             >
-              <Settings className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+              <Settings className="h-4 w-4" aria-hidden="true" />
               <span>Akun Saya</span>
             </Link>
-          </nav>
+          </div>
 
-          <Button
-            variant="outline"
-            size="lg"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              void logout();
-            }}
-            className="w-full"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            <span>Keluar</span>
-          </Button>
+          <div className="border-t border-border pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="md"
+              className="w-full"
+              onClick={() => {
+                setMobileMenuOpen(false);
+                void logout();
+              }}
+            >
+              <LogOut className="h-4 w-4" aria-hidden="true" />
+              <span>Keluar</span>
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

@@ -29,3 +29,13 @@ data/
 coverage/
 .vercel/
 .DS_Store
+
+# Playwright artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Android PWA wrapper build artifacts & local signing keystore
+android-pwa/build/
+android-pwa/*.jks
